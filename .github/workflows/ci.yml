@@ -40,7 +40,7 @@ jobs:
           cache: true
 
       - name: Lint Dockerfile
-        uses: immanuwell/dockerfile-roast@1c87b2aa189338c24db4acde40864dae8994de8f # 1.7.0
+        uses: immanuwell/dockerfile-roast@aa73c7a170beb780292b63a1d52025ce57092645 # 1.8.0
         with:
           no-roast: true
           # The collector is a CLI job and does not listen on a port.
