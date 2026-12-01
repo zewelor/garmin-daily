@@ -188,10 +188,9 @@ standard-library-only Personal API client. Tests use synthetic HTTP fixtures and
 cover validation, repeat imports, corrections, missing readings, exact decimals,
 transaction rollback and connection recovery.
 
-CI runs formatting, vet, unit and PostgreSQL integration checks, then builds and
-smoke-tests the container. Verified default-branch pushes and manual runs on the default branch publish Linux amd64 and arm64 images to [GHCR](https://github.com/users/zewelor/packages/container/package/garmin-daily).
-Use the published digest to pin a deployment; [image tags](docs/usage.md#container-images)
-are documented separately.
+CI runs formatting, vet, unit and PostgreSQL integration checks. See
+[image tags and publication rules](docs/usage.md#container-images) for the
+Linux amd64 and arm64 images on GHCR.
 
 ## References and credits
 
