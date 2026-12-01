@@ -163,12 +163,15 @@ To inspect incoming rows without connecting to PostgreSQL, use
 ## Development
 
 Use the Go version in [go.mod](go.mod). Docker, Compose and `just` support the
-container and integration workflows.
+container and integration workflows. Install the golangci-lint version in
+[`.tool-versions`](.tool-versions) from the official release and put it on `PATH`.
+With mise, run `mise install` and `mise exec -- golangci-lint run ./...`.
 
 ```sh
 go build -trimpath -o garmin-daily ./cmd/garmin-daily
 just unit
 go vet ./...
+golangci-lint run ./...
 just integration
 just docker-build
 ```
