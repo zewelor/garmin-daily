@@ -151,9 +151,9 @@ to an existing environment.
 
 ## Image publication
 
-CI verifies pull requests and pushes to `main` that change CI-relevant files.
-Changes confined to the README, `docs/`, local agent skills, the skills lock
-file, or `.github/` are skipped. Changes to `.github/workflows/ci.yml` run CI.
+CI verifies every pull request and push to `main`. CI builds the production
+image and smoke-tests migration when image inputs, the Compose fixture, or
+the CI workflow change, and on manual runs.
 
 After verification, a push to `main` can publish `latest` and a tag with the
 full commit SHA when the complete push changes a production image input. Inputs

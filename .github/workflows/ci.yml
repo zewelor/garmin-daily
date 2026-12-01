@@ -2,20 +2,28 @@ name: CI
 
 on:
   pull_request:
-    paths: &ci_paths
-      - '**'
-      - '!README.md'
-      - '!docs/**'
-      - '!.agents/skills/**'
-      - '!skills-lock.json'
-      - '!.github/**'
-      - '.github/workflows/ci.yml'
   push:
     branches: [main]
-    paths: *ci_paths
   workflow_dispatch:
 
 permissions: {}
+
+env:
+  # Keep these Git pathspecs aligned with Dockerfile and .dockerignore.
+  IMAGE_INPUTS: |-
+    Dockerfile
+    .dockerignore
+    Dockerfile.dockerignore
+    go.mod
+    go.sum
+    LICENSE
+    :(glob)cmd/garmin-daily/*.go
+    cmd/garmin-daily/schema.sql
+    cmd/garmin-daily/activity_schema.sql
+    cmd/garmin-daily/monitoring_schema.sql
+    cmd/garmin-daily/weight_delta_schema.sql
+    :(glob)garmin/*.go
+    :(exclude,glob)**/*_test.go
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -27,11 +35,42 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+    outputs:
+      image: ${{ steps.changes.outputs.image }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
+
+      - name: Check production image and smoke inputs
+        id: changes
+        if: github.event_name != 'workflow_dispatch'
+        shell: bash
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            range=("${PR_BASE:?Missing pull request base SHA}...${PR_HEAD:?Missing pull request head SHA}")
+          elif [[ "${PUSH_BEFORE:?Missing push base SHA}" == 0000000000000000000000000000000000000000 ]]; then
+            range=("$(git mktree </dev/null)" "$GITHUB_SHA")
+          else
+            range=("$PUSH_BEFORE" "$GITHUB_SHA")
+          fi
+
+          mapfile -t image_inputs <<< "$IMAGE_INPUTS"
+          image_changes=$(git diff --no-renames --name-only "${range[@]}" -- "${image_inputs[@]}")
+          smoke_changes=$(git diff --no-renames --name-only "${range[@]}" -- compose.yaml .github/workflows/ci.yml)
+          if [[ -n "$image_changes" ]]; then
+            echo 'image=true' >> "$GITHUB_OUTPUT"
+          fi
+          if [[ -n "$image_changes" || -n "$smoke_changes" ]]; then
+            echo 'smoke=true' >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -83,9 +122,11 @@ jobs:
         run: go test -tags integration -v ./...
 
       - name: Build container image
+        if: &smoke github.event_name == 'workflow_dispatch' || steps.changes.outputs.smoke == 'true'
         run: docker build --pull --tag garmin-daily:local .
 
       - name: Smoke-test container migration
+        if: *smoke
         run: docker compose --env-file /dev/null -p garmin-daily-integration --profile app run --rm app migrate
 
       - name: Stop PostgreSQL
@@ -94,7 +135,10 @@ jobs:
 
   publish:
     needs: verify
-    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: >-
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      ((github.event_name == 'push' && !github.event.deleted && needs.verify.outputs.image == 'true') ||
+      github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     concurrency:
@@ -120,37 +164,10 @@ jobs:
         shell: bash
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          PUSH_BEFORE: ${{ github.event.before }}
         run: |
-          if [[ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]]; then
-            echo "::notice::Only the exact default branch ref may publish"
-            exit 0
-          fi
+          set -euo pipefail
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            # Keep these paths aligned with Dockerfile and .dockerignore.
-            image_inputs=(
-              Dockerfile .dockerignore go.mod go.sum LICENSE
-              ':(glob)cmd/garmin-daily/*.go'
-              cmd/garmin-daily/schema.sql
-              cmd/garmin-daily/activity_schema.sql
-              cmd/garmin-daily/monitoring_schema.sql
-              cmd/garmin-daily/weight_delta_schema.sql
-              ':(glob)garmin/*.go'
-              ':(exclude,glob)**/*_test.go'
-            )
-
-            if [[ "${PUSH_BEFORE:?Missing push base SHA}" == 0000000000000000000000000000000000000000 ]]; then
-              # Compare the first push to an empty tree when the branch is created.
-              before=$(git mktree </dev/null)
-            else
-              before=$(git rev-parse --verify --end-of-options "$PUSH_BEFORE^{commit}")
-            fi
-            changed=$(git diff --no-renames --name-only "$before" "$GITHUB_SHA" -- "${image_inputs[@]}")
-            if [[ -z "$changed" ]]; then
-              echo "::notice::This push has no production image changes"
-              exit 0
-            fi
-
+            mapfile -t image_inputs <<< "$IMAGE_INPUTS"
             tip=$(git rev-parse --verify "refs/remotes/origin/$DEFAULT_BRANCH^{commit}")
             if ! git merge-base --is-ancestor "$GITHUB_SHA" "$tip"; then
               echo "::error::The verified commit is outside the current default branch"
