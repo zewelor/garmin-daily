@@ -110,9 +110,9 @@ for **Linux amd64 and arm64**.
 
 | Reference | Meaning |
 | --- | --- |
-| `latest` | Latest image published by an eligible push to the default branch. |
-| `<full-commit-SHA>` | Image published by an eligible push at this commit. |
-| `manual-<short-sha>` | Image published by a manual CI run from the default branch. |
+| `latest` | Latest image published by an eligible push or a manual recovery on the default branch. |
+| `<full-commit-SHA>` | Image published by an eligible push or a manual recovery at this commit. |
+| `manual-<short-sha>` | Image published by a manual diagnostic run from the default branch. |
 | `@sha256:…` | Exact published image digest; use this to pin deployments. |
 
 CI verifies formatting, `go vet`, unit tests, PostgreSQL integration tests, the
