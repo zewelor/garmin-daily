@@ -1,3 +1,4 @@
+# latest advances after a verified main push that changes image inputs or a manual recovery.
 name: CI
 
 on:
@@ -156,6 +157,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      attestations: write
+      id-token: write
     env:
       IMAGE: ghcr.io/${{ github.repository }}
     steps:
@@ -201,7 +204,6 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.IMAGE }}
-          labels: org.opencontainers.image.licenses=MIT
           flavor: latest=false
           tags: |
             type=raw,value=latest,enable=${{ github.event_name == 'push' || inputs.mode == 'recover_latest' }}
@@ -237,10 +239,15 @@ jobs:
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          push: true
+          outputs: type=image,push=true,oci-mediatypes=true,rewrite-timestamp=true
+          build-args: SOURCE_DATE_EPOCH=0
+          # Publish provenance separately to keep the OCI index digest stable.
+          provenance: false
           pull: true
           tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.licenses=MIT
           cache-from: type=gha,scope=garmin-daily
           cache-to: type=gha,mode=max,scope=garmin-daily
 
@@ -249,3 +256,11 @@ jobs:
         env:
           DIGEST: ${{ steps.image.outputs.digest }}
         run: echo "$IMAGE@$DIGEST" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Attest the published image digest
+        if: steps.revision.outputs.publish == 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.image.outputs.digest }}
+          push-to-registry: true

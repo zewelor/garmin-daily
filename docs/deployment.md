@@ -170,6 +170,12 @@ The default `diagnostic` mode publishes `manual-<short-sha>`. Use
 push that only changed documentation, tests, or tooling. Recovery fails if
 `main` advances before the publication check. Start a new recovery run on
 `main` in that case. The workflow summary records the published image digest.
+Published builds normalize timestamps and use static OCI labels to keep the
+index digest stable with identical runtime inputs and build settings. CI
+publishes a separate GitHub build provenance attestation for that digest.
+An attestation error fails the job after the image has been pushed. Use
+`recover_latest` to retry publication and attestation of the current `main`
+image, or rerun `diagnostic` for a diagnostic image.
 
 ## Backups and dashboards
 

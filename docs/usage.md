@@ -119,9 +119,9 @@ CI verifies formatting, `go vet`, unit tests, PostgreSQL integration tests, the
 container build and a container migration before publishing. See the
 [publication rules](deployment.md#image-publication) for push and manual runs.
 
-`docker/metadata-action` generates tags and OCI source/revision labels. Publishing
-uses `GITHUB_TOKEN`; no separate registry secret is needed. The published digest
-appears in the job summary, and layer caching is enabled.
+Images carry OCI source and license labels. Use the full commit SHA tag or the
+workflow run to identify the source revision. Publishing uses `GITHUB_TOKEN`,
+and the published digest appears in the job summary.
 
 The image contains no API keys, database settings, account data or `.env` files.
 The production build context allows only application source, module files,
