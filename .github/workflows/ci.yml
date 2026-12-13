@@ -94,7 +94,7 @@ jobs:
           install-only: true
 
       - name: Lint Dockerfile
-        uses: immanuwell/dockerfile-roast@aa73c7a170beb780292b63a1d52025ce57092645 # 1.8.0
+        uses: immanuwell/dockerfile-roast@08a71c7dfff654840e1abfac46cd7ef47415f179 # 1.9.0
         with:
           no-roast: true
           # The collector is a CLI job and does not listen on a port.
