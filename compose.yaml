@@ -24,7 +24,11 @@ services:
     build: .
     environment:
       GARMIN_API_KEY: ${GARMIN_API_KEY:-}
-      DATABASE_URL: postgres://garmin_daily:dev-only-password@db:5432/garmin_daily?sslmode=disable
+      DB_HOST: db
+      DB_NAME: garmin_daily
+      DB_USER: garmin_daily
+      DB_PASSWORD: dev-only-password
+      DB_SSLMODE: disable
     depends_on:
       db:
         condition: service_healthy

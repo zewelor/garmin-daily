@@ -10,24 +10,14 @@ process manager to supply it.
 
 | Variable | Required by | Purpose |
 | --- | --- | --- |
-| `DATABASE_URL` | Optional | Complete or partial database connection settings. Omit it when using only `PG*`. |
+| `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | `migrate` and both sync commands without `--dry-run` | PostgreSQL host, database name, user and password. |
+| `DB_PORT` | Optional | PostgreSQL port from 1 to 65535. Defaults to `5432`. |
+| `DB_SSLMODE` | Optional | Defaults to `require`. Also accepts `verify-ca`, `verify-full` and `disable`. |
 | `GARMIN_API_KEY` | `sync`, `sync-activities` | Garmin Connect Personal API key. |
 | `GARMIN_RETRY_MAX_WAIT` | Optional | Maximum delay per Garmin retry, as a duration such as `2m` or `150s`. Defaults to `2m`; must be positive. |
-| `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` | Optional | Supply connection fields omitted from `DATABASE_URL`; useful for separate host and credential secrets. |
-| `PGDATABASE`, `PGSSLMODE` | Optional | Supply the database or TLS mode when not explicitly set in `DATABASE_URL`. |
 
-Database commands (`migrate`, or either sync command without `--dry-run`) accept
-three configuration options:
-
-- **Option A — URL:** all connection settings in `DATABASE_URL`.
-- **Option B — PG variables:** all settings in `PG*`, with `DATABASE_URL` omitted.
-- **Option C — mixed:** some settings in `DATABASE_URL`, with omitted fields supplied by `PG*`.
-
-The [quick start](../README.md#1-set-your-connection-details) shows complete `.env`
-examples for all three. In Option C, **fields explicitly set in `DATABASE_URL`
-override the corresponding `PG*` variables**. For example, put host, port, database
-and TLS mode in the URL and credentials in `PGUSER` / `PGPASSWORD`.
-`GARMIN_API_KEY` remains separate from the database connection settings.
+See the [quick start](../README.md#1-set-your-connection-details) for a complete example.
+Only `disable` permits unencrypted TCP. The CLI rejects `allow` and `prefer`.
 
 | Command | Behavior |
 | --- | --- |
@@ -74,7 +64,7 @@ row, with the table name and PostgreSQL column values. Weight is already in kg;
 missing values are `null`. It also prints exercise snapshot cleanup predicates.
 
 ```sh
-# Supply GARMIN_API_KEY through the environment; DATABASE_URL is not needed.
+# Dry-run needs only GARMIN_API_KEY.
 garmin-daily sync --dry-run --from 2026-10-25 --to 2026-10-31
 
 # Redirect stdout if you want to keep the preview locally.

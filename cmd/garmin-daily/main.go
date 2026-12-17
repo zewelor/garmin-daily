@@ -99,11 +99,12 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 	}
 	var conn *pgx.Conn
 	if !dryRun {
-		// An empty DSN lets pgx use the standard PG* environment variables.
-		dsn := getenv("DATABASE_URL")
+		config, err := databaseConfig(getenv)
+		if err != nil {
+			return err
+		}
 		connectCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
-		var err error
-		conn, err = pgx.Connect(connectCtx, dsn)
+		conn, err = pgx.ConnectConfig(connectCtx, config)
 		cancel()
 		if err != nil {
 			return databaseError("connect", err)

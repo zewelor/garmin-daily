@@ -13,7 +13,7 @@ to PostgreSQL.
 1. Create a PostgreSQL database or schema for one Garmin account, with a role
    allowed to create its tables. Additional accounts need separate databases
    or schemas.
-2. Supply database connection settings (`DATABASE_URL`, `PG*` or both) and
+2. Supply the [database settings](usage.md#configuration) and
    `GARMIN_API_KEY` through your secret manager or process environment. Keep real
    values out of Git and command-line arguments.
 3. Pin `ghcr.io/zewelor/garmin-daily` to the digest in the publication job summary.
@@ -24,14 +24,12 @@ to PostgreSQL.
    the daily dates, activity and weight summaries, then repeat it. With unchanged
    source data, all writes should report `changed_rows=0`.
 
-Use the connection string's `search_path` parameter to select a schema. Database
-connection settings can live entirely in `DATABASE_URL` (Option A), entirely in
-the standard `PG*` environment variables (Option B, with `DATABASE_URL` omitted),
-or in both (Option C). In Option C, fields explicitly set in the URL take
-precedence over `PG*`. See the [configuration guide](usage.md#configuration).
-
-Configure TLS for your server; the `sslmode=disable` setting in Compose is for
-local testing only.
+When upgrading from `DATABASE_URL` or `PG*`, move the host, database, user and
+password into `DB_HOST`, `DB_NAME`, `DB_USER` and `DB_PASSWORD` for both migration
+and sync jobs. Deploy the new settings together with the new image. Set
+`DB_PORT` for a non-default port and preserve any stricter TLS mode in
+`DB_SSLMODE`. For a custom schema, set `PGOPTIONS=-c search_path=my_schema`
+on both jobs. The local Compose database uses `DB_SSLMODE=disable`.
 
 ## Upgrade an existing database
 

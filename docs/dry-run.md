@@ -2,7 +2,7 @@
 
 Add `--dry-run` to `sync` or `sync-activities` with any supported date range.
 The command uses the same API requests, validation, root-activity filter and
-PostgreSQL row mappings as a normal import. It does not read `DATABASE_URL`,
+PostgreSQL row mappings as a normal import. It does not read database settings,
 connect to PostgreSQL or write database rows.
 
 ```sh

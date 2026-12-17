@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -26,33 +25,18 @@ func TestIntegrationDryRunMatchesDatabaseRows(t *testing.T) {
 	if err := conn.QueryRow(ctx, "SELECT current_schema()").Scan(&schema); err != nil {
 		t.Fatal(err)
 	}
-	dsn, err := url.Parse(os.Getenv("TEST_DATABASE_URL"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	query := dsn.Query()
-	query.Set("search_path", schema)
-	dsn.RawQuery = query.Encode()
+	setCLIEnv(t, conn, schema)
 	installPreviewHTTP(t)
-	getenv := func(name string) string {
-		switch name {
-		case "DATABASE_URL":
-			return dsn.String()
-		case "GARMIN_API_KEY":
-			return "synthetic-key"
-		}
-		return ""
-	}
 	args := []string{"sync", "--from", "2026-11-02", "--to", "2026-11-02"}
 	var preview bytes.Buffer
-	if err := run(ctx, append(args, "--dry-run"), getenv, &preview); err != nil {
+	if err := run(ctx, append(args, "--dry-run"), os.Getenv, &preview); err != nil {
 		t.Fatal(err)
 	}
 	var count int
 	if err := conn.QueryRow(ctx, "SELECT count(*) FROM daily_health").Scan(&count); err != nil || count != 0 {
 		t.Fatalf("dry-run wrote rows: count=%d error=%v", count, err)
 	}
-	if err := run(ctx, args, getenv, &bytes.Buffer{}); err != nil {
+	if err := run(ctx, args, os.Getenv, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	wantCounts := make(map[string]int)
@@ -352,13 +336,7 @@ func TestIntegrationSyncMonitoringEndToEnd(t *testing.T) {
 	if err := conn.QueryRow(ctx, "SELECT current_schema()").Scan(&schema); err != nil {
 		t.Fatal(err)
 	}
-	dsn, err := url.Parse(os.Getenv("TEST_DATABASE_URL"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	query := dsn.Query()
-	query.Set("search_path", schema)
-	dsn.RawQuery = query.Encode()
+	setCLIEnv(t, conn, schema)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/personalapitoken-service/personal-api/personal-api-key/token":
@@ -389,18 +367,9 @@ func TestIntegrationSyncMonitoringEndToEnd(t *testing.T) {
 		return base.RoundTrip(r)
 	})
 	t.Cleanup(func() { http.DefaultTransport = original })
-	getenv := func(name string) string {
-		if name == "GARMIN_API_KEY" {
-			return "synthetic-key"
-		}
-		if name == "DATABASE_URL" {
-			return dsn.String()
-		}
-		return ""
-	}
 	args := []string{"sync", "--from", "2026-10-27", "--to", "2026-10-28"}
 	var out strings.Builder
-	if err := run(ctx, args, getenv, &out); err != nil {
+	if err := run(ctx, args, os.Getenv, &out); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "activities=1 changed_rows=1") || !strings.Contains(out.String(), "weights=2 changed_rows=2") {
@@ -426,7 +395,7 @@ func TestIntegrationSyncMonitoringEndToEnd(t *testing.T) {
 		t.Fatalf("missing weight delta: is_null=%v err=%v", missingDelta, err)
 	}
 	out.Reset()
-	if err := run(ctx, args, getenv, &out); err != nil {
+	if err := run(ctx, args, os.Getenv, &out); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Count(out.String(), "changed_rows=0") != 4 {

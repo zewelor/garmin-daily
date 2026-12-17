@@ -59,47 +59,23 @@ A Garmin Connect password is not a Personal API key.
 
 ### 1. Set your connection details
 
-Create a local `.env` file and keep it out of Git. Choose one of these three
-options for the **database connection settings**:
-
-**Option A — everything in `DATABASE_URL`:**
+Create a local `.env` file and keep it out of Git.
 
 ```dotenv
 GARMIN_API_KEY=your-personal-api-key
-DATABASE_URL=postgres://garmin_daily:your-database-password@db.example.com:5432/garmin_daily?sslmode=require
+DB_HOST=db.example.com
+DB_NAME=garmin_daily
+DB_USER=garmin_daily
+DB_PASSWORD=your-database-password
 ```
 
-**Option B — separate PostgreSQL variables:**
+The default port is 5432. TCP connections require TLS by default. Set
+`DB_SSLMODE=verify-full` to verify the server certificate and hostname.
+Use `DB_SSLMODE=disable` only for a database that intentionally runs without TLS,
+such as the [local Compose database](compose.yaml).
 
-```dotenv
-GARMIN_API_KEY=your-personal-api-key
-PGHOST=db.example.com
-PGPORT=5432
-PGDATABASE=garmin_daily
-PGUSER=garmin_daily
-PGPASSWORD=your-database-password
-PGSSLMODE=require
-```
-
-In Option B, all connection settings come from `PG*`; omit `DATABASE_URL`.
-
-**Option C — mix `DATABASE_URL` and `PG*`:**
-
-Keep the host, port, database and TLS mode in the URL, and supply credentials separately:
-
-```dotenv
-GARMIN_API_KEY=your-personal-api-key
-DATABASE_URL=postgres://db.example.com:5432/garmin_daily?sslmode=require
-PGUSER=garmin_daily
-PGPASSWORD=your-database-password
-```
-
-In Option C, `PG*` fills in fields omitted from the URL. **Values explicitly set
-in `DATABASE_URL` take precedence over the corresponding `PG*` variables.**
-
-Match TLS settings to your server. The database host, whether in the URL or
-`PGHOST`, must be reachable from the container; `localhost` refers to the container
-itself. Each database or schema holds one Garmin account.
+Choose a host reachable from the container. Inside it, `localhost` refers to
+the container itself. Each database or schema holds one Garmin account.
 
 ### 2. Create the schema and import history
 

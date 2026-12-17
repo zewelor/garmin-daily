@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -17,7 +16,7 @@ import (
 
 func TestIntegrationMigrateRejectsOlderPostgreSQL(t *testing.T) {
 	ctx := context.Background()
-	conn, dsn, schema := migrationTestDatabase(t)
+	conn, _, schema := migrationTestDatabase(t)
 	var version int
 	if err := conn.QueryRow(ctx, "SELECT current_setting('server_version_num')::integer").Scan(&version); err != nil {
 		t.Fatal(err)
@@ -28,27 +27,13 @@ func TestIntegrationMigrateRejectsOlderPostgreSQL(t *testing.T) {
 	if err := migrate(ctx, conn); err == nil || !strings.Contains(err.Error(), "PostgreSQL 18 or newer is required") {
 		t.Fatalf("expected minimum-version error, got %v", err)
 	}
-	databaseURL, err := url.Parse(dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	query := databaseURL.Query()
-	query.Set("search_path", schema)
-	databaseURL.RawQuery = query.Encode()
+	setCLIEnv(t, conn, schema)
 	for _, command := range []string{"migrate", "sync", "sync-activities"} {
 		args := []string{command}
 		if command != "migrate" {
 			args = append(args, "--from", "2026-11-02", "--to", "2026-11-02")
 		}
-		err := run(ctx, args, func(name string) string {
-			switch name {
-			case "DATABASE_URL":
-				return databaseURL.String()
-			case "GARMIN_API_KEY":
-				return "synthetic-key"
-			}
-			return ""
-		}, io.Discard)
+		err := run(ctx, args, os.Getenv, io.Discard)
 		if err == nil || !strings.Contains(err.Error(), "PostgreSQL 18 or newer is required") {
 			t.Fatalf("%s: expected minimum-version error, got %v", command, err)
 		}
@@ -628,24 +613,10 @@ func TestIntegrationSyncCommandsDoNotMigrate(t *testing.T) {
 	for _, command := range []string{"sync", "sync-activities"} {
 		t.Run(command, func(t *testing.T) {
 			ctx := context.Background()
-			conn, dsn, schema := migrationTestDatabase(t)
-			databaseURL, err := url.Parse(dsn)
-			if err != nil {
-				t.Fatal(err)
-			}
-			query := databaseURL.Query()
-			query.Set("search_path", schema)
-			databaseURL.RawQuery = query.Encode()
+			conn, _, schema := migrationTestDatabase(t)
+			setCLIEnv(t, conn, schema)
 			installPreviewHTTP(t)
-			err = run(ctx, []string{command, "--from", "2026-11-02", "--to", "2026-11-02"}, func(name string) string {
-				switch name {
-				case "DATABASE_URL":
-					return databaseURL.String()
-				case "GARMIN_API_KEY":
-					return "synthetic-key"
-				}
-				return ""
-			}, io.Discard)
+			err := run(ctx, []string{command, "--from", "2026-11-02", "--to", "2026-11-02"}, os.Getenv, io.Discard)
 			if err == nil || !strings.Contains(err.Error(), "42P01") {
 				t.Fatalf("expected missing-table SQLSTATE, got %v", err)
 			}
