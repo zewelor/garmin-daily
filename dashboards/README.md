@@ -49,15 +49,14 @@ Hover their information icons for help in the dashboard.
 
 | Control | Variable / JSON setting | Default | Effect |
 | --- | --- | --- | --- |
-| PostgreSQL | `DS_POSTGRESQL` | Select your datasource | Supplies all SQL queries. |
-| Step goal | `STEP_GOAL` | `10000` | Goal line and bar colors on steps; gauge scale and colors in Daily summary. |
+| PostgreSQL | `DS_POSTGRESQL` | `GarminDaily` (UID `garmin-daily`) | Supplies all SQL queries. |
+| Step goal | `STEP_GOAL` | `8000` | Goal line and bar colors on steps; gauge scale and colors in Daily summary. |
 | Reference days | `BASELINE_DAYS` | `28` | Previous calendar dates used for personal resting HR, sleep HR and sleep respiration ranges. |
 | Timezone | `timezone` | `browser` | Calendar boundaries, completed-day filtering, sleep timestamps and date links. |
 | Date range | `time.from` / `time.to` | `now-4w/w` / `now-1w/w` | Four complete Monday–Sunday weeks for historical charts and tables. |
 
 Both numeric variables require a positive whole number. Invalid values fail the
-affected queries explicitly. The screenshots use the distributed JSON defaults,
-including a configurable 10,000-step goal.
+affected queries explicitly. The screenshots show a 10,000-step goal.
 
 The personal range is P10–P90 of the preceding `BASELINE_DAYS` calendar dates,
 excluding the evaluated date. Every required date must have a valid reading;
@@ -110,16 +109,15 @@ Grafana's standard [file provisioning](https://grafana.com/docs/grafana/latest/a
 Provision the PostgreSQL datasource separately, with credentials supplied by your
 normal secret-management mechanism.
 
-For installation defaults, update the matching entries under `templating.list`
-before provisioning:
+The dashboard keeps the PostgreSQL selector editable. If your datasource has a different UID and name,
+check the selection after import. For file provisioning, you can change the defaults under `templating.list`:
 
-- `DS_POSTGRESQL`: set `current.value` to your datasource UID.
+- `DS_POSTGRESQL`: set `current.value` to your datasource UID and `current.text` to its name.
 - `STEP_GOAL` / `BASELINE_DAYS`: keep `query`, `current.text`, `current.value` and
   the selected `options` entry consistent, using strings for their values.
 - `timezone`, `time.from` and `time.to`: set Grafana's normal dashboard properties.
 
-The source JSON has no installation hostname, credential, personal timezone or
-fixed PostgreSQL datasource UID. Keep those settings in your deployment layer.
+The source JSON contains no installation hostname, credential or personal timezone. Keep those settings in your deployment layer.
 Provisioned dashboards should be changed in their source; UI changes may be
 disabled or overwritten by provisioning.
 

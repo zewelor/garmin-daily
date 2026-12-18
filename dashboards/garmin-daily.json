@@ -4311,7 +4311,10 @@
         "description": "Select the PostgreSQL data source containing your Garmin Daily data.",
         "type": "datasource",
         "query": "grafana-postgresql-datasource",
-        "current": {},
+        "current": {
+          "text": "GarminDaily",
+          "value": "garmin-daily"
+        },
         "options": [],
         "refresh": 1,
         "hide": 0,
@@ -4323,15 +4326,15 @@
         "label": "Step goal",
         "description": "Daily step target. Used for the goal line and bar colors in the steps chart, and for the gauge in Daily summary. Use a positive whole number.",
         "type": "textbox",
-        "query": "10000",
+        "query": "8000",
         "current": {
-          "text": "10000",
-          "value": "10000"
+          "text": "8000",
+          "value": "8000"
         },
         "options": [
           {
-            "text": "10000",
-            "value": "10000",
+            "text": "8000",
+            "value": "8000",
             "selected": true
           }
         ],

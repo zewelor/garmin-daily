@@ -49,8 +49,8 @@ Panel help explains unfamiliar terms such as aerobic and anaerobic training effe
 The dashboard uses built-in Grafana panels and the PostgreSQL datasource.
 Choose your datasource, step goal, reference window and timezone. The default
 chart range is four complete Monday–Sunday weeks; the top cards independently
-show the latest completed main sleep and its date. The demo uses the portable
-JSON defaults, including a configurable 10,000-step goal.
+show the latest completed main sleep and its date. The demo shows a 10,000-step goal.
+The dashboard defaults to 8,000 steps.
 
 ## Quick start
 
