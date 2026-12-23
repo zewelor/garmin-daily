@@ -11,6 +11,13 @@
   "platformAutomerge": false,
   "packageRules": [
     {
+      "description": "Automerge non-major golangci-lint updates in mise",
+      "matchManagers": ["mise"],
+      "matchDepNames": ["golangci-lint"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "automerge": true
+    },
+    {
       "description": "Automerge non-major Go module and toolchain updates",
       "matchManagers": ["gomod"],
       "matchUpdateTypes": ["minor", "patch", "digest"],

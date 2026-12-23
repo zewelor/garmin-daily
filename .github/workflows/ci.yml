@@ -88,10 +88,9 @@ jobs:
           cache: true
 
       - name: Install golangci-lint
-        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version-file: .tool-versions
-          install-only: true
+          install_args: golangci-lint
 
       - name: Lint Dockerfile
         uses: immanuwell/dockerfile-roast@08a71c7dfff654840e1abfac46cd7ef47415f179 # 1.9.0
@@ -120,7 +119,7 @@ jobs:
         run: go vet ./...
 
       - name: Lint Go
-        run: golangci-lint run ./...
+        run: mise exec -- golangci-lint run ./...
 
       - name: Start PostgreSQL
         run: docker compose --env-file /dev/null -p garmin-daily-integration up --detach --wait db
