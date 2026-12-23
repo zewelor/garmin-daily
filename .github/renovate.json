@@ -7,41 +7,14 @@
     "github>zewelor/renovate-config//presets/go",
     "github>zewelor/renovate-config//presets/postgresql-18"
   ],
-  "automerge": false,
+  "automerge": true,
   "platformAutomerge": false,
   "packageRules": [
-    {
-      "description": "Automerge non-major golangci-lint updates in mise",
-      "matchManagers": ["mise"],
-      "matchDepNames": ["golangci-lint"],
-      "matchUpdateTypes": ["minor", "patch"],
-      "automerge": true
-    },
-    {
-      "description": "Automerge non-major Go module and toolchain updates",
-      "matchManagers": ["gomod"],
-      "matchUpdateTypes": ["minor", "patch", "digest"],
-      "automerge": true
-    },
-    {
-      "description": "Automerge non-major Go build image updates",
-      "matchManagers": ["dockerfile"],
-      "matchPackageNames": ["golang"],
-      "matchUpdateTypes": ["minor", "patch", "digest"],
-      "automerge": true
-    },
     {
       "description": "Check the development PostgreSQL image weekly",
       "matchManagers": ["docker-compose"],
       "matchPackageNames": ["postgres"],
       "schedule": ["* * * * 0"]
-    },
-    {
-      "description": "Automerge PostgreSQL digest updates",
-      "matchManagers": ["docker-compose"],
-      "matchPackageNames": ["postgres"],
-      "matchUpdateTypes": ["digest"],
-      "automerge": true
     }
   ]
 }
