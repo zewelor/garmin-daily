@@ -204,28 +204,34 @@ func parseSleep(day string, result sleepResponse) (*Sleep, error) {
 		return &result.Sleep, nil
 	}
 
-	nightlyMeasurementPresent := result.Start != nil || result.End != nil || result.Duration != nil ||
-		result.Deep != nil || result.Light != nil || result.REM != nil || result.Awake != nil ||
-		result.Unmeasurable != nil || result.HeartRate != nil || result.Stress != nil ||
-		result.Respiration != nil || result.SpO2 != nil || result.Scores.Overall.Value != nil
-	if result.SleepNeed.CalendarDate != day || nightlyMeasurementPresent {
+	if result.SleepNeed.CalendarDate != day || result.hasNightlyMeasurements() {
 		return nil, ErrSleepDate
 	}
-	if result.Nap == nil && (!bytes.Equal(result.NapTime, []byte("null")) || !emptySleepDatesMatch(day, result.Alignment, result.NextNeed)) {
+	if result.Nap == nil && !result.isDatedEmptySleep(day) {
 		return nil, ErrSleepDate
 	}
 	result.Day = result.SleepNeed.CalendarDate
 	return &result.Sleep, nil
 }
 
-func emptySleepDatesMatch(day string, alignment, nextNeed json.RawMessage) bool {
+func (s Sleep) hasNightlyMeasurements() bool {
+	// Only the date and nap can be present without a recorded night.
+	s.Day, s.Nap = "", nil
+	return s != (Sleep{})
+}
+
+func (r sleepResponse) isDatedEmptySleep(day string) bool {
+	if !bytes.Equal(r.NapTime, []byte("null")) {
+		return false
+	}
+
 	type metadata struct {
 		Date string `json:"calendarDate"`
 	}
 	var current, next metadata
 	d, err := time.Parse(time.DateOnly, day)
-	return err == nil && json.Unmarshal(alignment, &current) == nil && current.Date == day &&
-		json.Unmarshal(nextNeed, &next) == nil && next.Date == d.AddDate(0, 0, 1).Format(time.DateOnly)
+	return err == nil && json.Unmarshal(r.Alignment, &current) == nil && current.Date == day &&
+		json.Unmarshal(r.NextNeed, &next) == nil && next.Date == d.AddDate(0, 0, 1).Format(time.DateOnly)
 }
 
 // DailyHRV returns nil for HTTP 204 (no measurements).
