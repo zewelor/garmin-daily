@@ -191,7 +191,7 @@ func TestIntegrationWeightMeasurementsUpsertAndRetention(t *testing.T) {
 	first := monitoringTestWeight(day, time.Date(2026, 10, 27, 7, 30, 0, 0, time.UTC), "82345.67890123456789")
 	second := monitoringTestWeight(day, time.Date(2026, 10, 27, 19, 45, 0, 0, time.UTC), "80000")
 	measurements := []garmin.WeightMeasurement{first, second}
-	if changed, err := saveWeights(ctx, conn, measurements, day, day); err != nil || changed != 2 {
+	if _, changed, err := saveWeights(ctx, conn, measurements, day, day); err != nil || changed != 2 {
 		t.Fatalf("initial weight save changed=%d err=%v", changed, err)
 	}
 	var firstKg, secondKg string
@@ -208,8 +208,8 @@ func TestIntegrationWeightMeasurementsUpsertAndRetention(t *testing.T) {
 	if err := conn.QueryRow(ctx, `SELECT xmin::text FROM weight_measurements WHERE measured_at=$1`, first.Timestamp.Time).Scan(&xminBefore); err != nil {
 		t.Fatal(err)
 	}
-	if changed, err := saveWeights(ctx, conn, measurements, day, day); err != nil || changed != 0 {
-		t.Fatalf("repeat weight save changed=%d err=%v", changed, err)
+	if count, changed, err := saveWeights(ctx, conn, append(measurements, first), day, day); err != nil || count != 2 || changed != 0 {
+		t.Fatalf("repeat weight save count=%d changed=%d err=%v", count, changed, err)
 	}
 	if err := conn.QueryRow(ctx, `SELECT xmin::text FROM weight_measurements WHERE measured_at=$1`, first.Timestamp.Time).Scan(&xminAfter); err != nil || xminAfter != xminBefore {
 		t.Fatalf("unchanged weight was rewritten: before=%s after=%s err=%v", xminBefore, xminAfter, err)
@@ -217,14 +217,14 @@ func TestIntegrationWeightMeasurementsUpsertAndRetention(t *testing.T) {
 
 	corrected := first
 	corrected.Weight = activityNumber("81000")
-	if changed, err := saveWeights(ctx, conn, []garmin.WeightMeasurement{corrected}, day, day); err != nil || changed != 1 {
+	if _, changed, err := saveWeights(ctx, conn, []garmin.WeightMeasurement{corrected}, day, day); err != nil || changed != 1 {
 		t.Fatalf("weight correction changed=%d err=%v", changed, err)
 	}
 	if err := conn.QueryRow(ctx, `SELECT weight_kg::text FROM weight_measurements WHERE measured_at=$1`, first.Timestamp.Time).Scan(&firstKg); err != nil || firstKg != "81" {
 		t.Fatalf("corrected weight=%q err=%v", firstKg, err)
 	}
 	corrected.WeightDelta = activityNumber("-12.0000000000057")
-	if changed, err := saveWeights(ctx, conn, []garmin.WeightMeasurement{corrected}, day, day); err != nil || changed != 1 {
+	if _, changed, err := saveWeights(ctx, conn, []garmin.WeightMeasurement{corrected}, day, day); err != nil || changed != 1 {
 		t.Fatalf("delta update changed=%d err=%v", changed, err)
 	}
 	var delta string
@@ -232,14 +232,14 @@ func TestIntegrationWeightMeasurementsUpsertAndRetention(t *testing.T) {
 		t.Fatalf("stored delta=%q err=%v", delta, err)
 	}
 	corrected.WeightDelta = nil
-	if changed, err := saveWeights(ctx, conn, []garmin.WeightMeasurement{corrected}, day, day); err != nil || changed != 1 {
+	if _, changed, err := saveWeights(ctx, conn, []garmin.WeightMeasurement{corrected}, day, day); err != nil || changed != 1 {
 		t.Fatalf("missing delta update changed=%d err=%v", changed, err)
 	}
 	var deltaMissing bool
 	if err := conn.QueryRow(ctx, `SELECT weight_delta IS NULL FROM weight_measurements WHERE measured_at=$1`, first.Timestamp.Time).Scan(&deltaMissing); err != nil || !deltaMissing {
 		t.Fatalf("missing delta was not persisted: is_null=%v err=%v", deltaMissing, err)
 	}
-	if changed, err := saveWeights(ctx, conn, nil, day, day); err != nil || changed != 0 {
+	if _, changed, err := saveWeights(ctx, conn, nil, day, day); err != nil || changed != 0 {
 		t.Fatalf("empty weight response changed=%d err=%v", changed, err)
 	}
 	var count int
@@ -268,7 +268,7 @@ func TestIntegrationWeightValidationRejectsWholeBatch(t *testing.T) {
 			if measurement.Timestamp != nil {
 				measurement.Timestamp = &garmin.EpochMillis{Time: measurement.Timestamp.Add(time.Hour)}
 			}
-			if changed, err := saveWeights(ctx, conn, []garmin.WeightMeasurement{valid, measurement}, day, day); err == nil || changed != 0 {
+			if _, changed, err := saveWeights(ctx, conn, []garmin.WeightMeasurement{valid, measurement}, day, day); err == nil || changed != 0 {
 				t.Fatalf("invalid batch changed=%d err=%v", changed, err)
 			}
 			var count int
@@ -279,7 +279,7 @@ func TestIntegrationWeightValidationRejectsWholeBatch(t *testing.T) {
 	}
 	duplicate := valid
 	duplicate.Weight = activityNumber("81000")
-	if changed, err := saveWeights(ctx, conn, []garmin.WeightMeasurement{valid, duplicate}, day, day); err == nil || changed != 0 {
+	if _, changed, err := saveWeights(ctx, conn, []garmin.WeightMeasurement{valid, duplicate}, day, day); err == nil || changed != 0 {
 		t.Fatalf("duplicate timestamps changed=%d err=%v", changed, err)
 	}
 	var count int
@@ -290,7 +290,7 @@ func TestIntegrationWeightValidationRejectsWholeBatch(t *testing.T) {
 	withDelta.WeightDelta = activityNumber("-100")
 	conflictingDelta := valid
 	conflictingDelta.WeightDelta = activityNumber("200")
-	if changed, err := saveWeights(ctx, conn, []garmin.WeightMeasurement{withDelta, conflictingDelta}, day, day); err == nil || changed != 0 {
+	if _, changed, err := saveWeights(ctx, conn, []garmin.WeightMeasurement{withDelta, conflictingDelta}, day, day); err == nil || changed != 0 {
 		t.Fatalf("conflicting deltas changed=%d err=%v", changed, err)
 	}
 	if err := conn.QueryRow(ctx, "SELECT count(*) FROM weight_measurements").Scan(&count); err != nil || count != 0 {
@@ -317,7 +317,7 @@ func TestIntegrationWeightTransactionRollsBackOnFailure(t *testing.T) {
 		monitoringTestWeight(day, time.Date(2026, 10, 27, 8, 0, 0, 0, time.UTC), "80000"),
 		monitoringTestWeight(day, time.Date(2026, 10, 27, 12, 0, 0, 0, time.UTC), "81000"),
 	}
-	if changed, err := saveWeights(ctx, conn, measurements, day, day); err == nil || changed != 0 {
+	if _, changed, err := saveWeights(ctx, conn, measurements, day, day); err == nil || changed != 0 {
 		t.Fatalf("trigger failure changed=%d err=%v", changed, err)
 	}
 	var count int
