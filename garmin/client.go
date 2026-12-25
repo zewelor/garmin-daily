@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -161,44 +162,70 @@ func (c *Client) DailySummary(ctx context.Context, day string) (Summary, error) 
 	return result.Data[0], nil
 }
 
+// ErrSleepDate identifies a rejected sleep date in an otherwise decoded response.
+var ErrSleepDate = errors.New("missing or mismatched calendarDate")
+
+type sleepResponse struct {
+	Sleep
+	CalendarDate json.RawMessage `json:"calendarDate"`
+	NapTime      json.RawMessage `json:"napTimeSeconds"`
+	Alignment    json.RawMessage `json:"sleepAlignment"`
+	NextNeed     json.RawMessage `json:"nextSleepNeed"`
+	SleepNeed    struct {
+		CalendarDate string `json:"calendarDate"`
+	} `json:"sleepNeed"`
+}
+
 // DailySleep returns nil for HTTP 204 (no measurements).
-// A dated sleepNeed can identify a nap-only response with an explicit null date.
+// A null root date requires dated metadata and no nightly measurements.
 func (c *Client) DailySleep(ctx context.Context, day string) (*Sleep, error) {
-	var result struct {
-		Sleep
-		CalendarDate json.RawMessage `json:"calendarDate"`
-		SleepNeed    struct {
-			CalendarDate string `json:"calendarDate"`
-		} `json:"sleepNeed"`
-	}
+	var result sleepResponse
 	query := url.Values{"date": {day}}
 	ok, err := c.get(ctx, sleepPath+"?"+query.Encode(), &result, true)
 	if err != nil || !ok {
 		return nil, err
 	}
 
-	calendarDate := bytes.TrimSpace(result.CalendarDate)
-	if len(calendarDate) == 0 {
-		return nil, fmt.Errorf("missing or mismatched calendarDate")
+	return parseSleep(day, result)
+}
+
+func parseSleep(day string, result sleepResponse) (*Sleep, error) {
+	// Distinguish an explicit null nap from a missing field.
+	if len(result.NapTime) != 0 && json.Unmarshal(result.NapTime, &result.Nap) != nil {
+		return nil, fmt.Errorf("invalid Garmin JSON response")
 	}
-	if bytes.Equal(calendarDate, []byte("null")) {
-		nightlyMeasurementPresent := result.Start != nil || result.End != nil || result.Duration != nil ||
-			result.Deep != nil || result.Light != nil || result.REM != nil || result.Awake != nil ||
-			result.Unmeasurable != nil || result.HeartRate != nil || result.Stress != nil ||
-			result.Respiration != nil || result.SpO2 != nil || result.Scores.Overall.Value != nil
-		if result.SleepNeed.CalendarDate != day || result.Nap == nil || nightlyMeasurementPresent {
-			return nil, fmt.Errorf("missing or mismatched calendarDate")
+	root := bytes.TrimSpace(result.CalendarDate)
+	if !bytes.Equal(root, []byte("null")) {
+		var date string
+		if json.Unmarshal(root, &date) != nil || !calendarDate(date) || date != day {
+			return nil, ErrSleepDate
 		}
-		result.Day = result.SleepNeed.CalendarDate
+		result.Day = date
 		return &result.Sleep, nil
 	}
 
-	var date string
-	if err := json.Unmarshal(calendarDate, &date); err != nil || date != day {
-		return nil, fmt.Errorf("missing or mismatched calendarDate")
+	nightlyMeasurementPresent := result.Start != nil || result.End != nil || result.Duration != nil ||
+		result.Deep != nil || result.Light != nil || result.REM != nil || result.Awake != nil ||
+		result.Unmeasurable != nil || result.HeartRate != nil || result.Stress != nil ||
+		result.Respiration != nil || result.SpO2 != nil || result.Scores.Overall.Value != nil
+	if result.SleepNeed.CalendarDate != day || nightlyMeasurementPresent {
+		return nil, ErrSleepDate
 	}
-	result.Day = date
+	if result.Nap == nil && (!bytes.Equal(result.NapTime, []byte("null")) || !emptySleepDatesMatch(day, result.Alignment, result.NextNeed)) {
+		return nil, ErrSleepDate
+	}
+	result.Day = result.SleepNeed.CalendarDate
 	return &result.Sleep, nil
+}
+
+func emptySleepDatesMatch(day string, alignment, nextNeed json.RawMessage) bool {
+	type metadata struct {
+		Date string `json:"calendarDate"`
+	}
+	var current, next metadata
+	d, err := time.Parse(time.DateOnly, day)
+	return err == nil && json.Unmarshal(alignment, &current) == nil && current.Date == day &&
+		json.Unmarshal(nextNeed, &next) == nil && next.Date == d.AddDate(0, 0, 1).Format(time.DateOnly)
 }
 
 // DailyHRV returns nil for HTTP 204 (no measurements).

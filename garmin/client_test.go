@@ -208,3 +208,40 @@ func TestDailySleepNoNightVariant(t *testing.T) {
 		})
 	}
 }
+
+func TestDailySleepDatedEmptyResponse(t *testing.T) {
+	const day = "2026-12-24"
+	const body = `{"calendarDate":null,"napTimeSeconds":null,"sleepStartTimestampGMT":null,"sleepEndTimestampGMT":null,"sleepTimeSeconds":null,
+		"sleepNeed":{"calendarDate":"2026-12-24"},"sleepAlignment":{"calendarDate":"2026-12-24"},"nextSleepNeed":{"calendarDate":"2026-12-25"}}`
+	for _, tc := range []struct{ name, old, replacement string }{
+		{"observed shape", "", ""},
+		{"missing nap", `"napTimeSeconds":null,`, ""},
+		{"missing root", `"calendarDate":null,`, ""},
+		{"wrong root", `"calendarDate":null`, `"calendarDate":"2026-12-23"`},
+		{"missing sleep need", "sleepNeed", "unused"},
+		{"missing alignment", "sleepAlignment", "unused"},
+		{"wrong alignment", `"sleepAlignment":{"calendarDate":"2026-12-24"`, `"sleepAlignment":{"calendarDate":"2026-12-23"`},
+		{"wrong next day", "2026-12-25", "2026-12-24"},
+		{"nightly measurement", `"sleepTimeSeconds":null`, `"sleepTimeSeconds":0`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				fmt.Fprint(w, strings.Replace(body, tc.old, tc.replacement, 1))
+			}))
+			defer server.Close()
+			sleep, err := NewClient(server.URL, server.Client()).DailySleep(t.Context(), day)
+			if tc.old != "" {
+				if !errors.Is(err, ErrSleepDate) || sleep != nil {
+					t.Fatal("expected sleep date rejection")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if sleep == nil || *sleep != (Sleep{Day: day}) {
+				t.Fatal("expected only the verified day")
+			}
+		})
+	}
+}

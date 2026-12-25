@@ -2,7 +2,10 @@ module github.com/zewelor/garmin-daily
 
 go 1.27.5
 
-require github.com/jackc/pgx/v5 v5.14.0
+require (
+	github.com/jackc/pgx/v5 v5.14.0
+	pgregory.net/rapid v1.3.0
+)
 
 require (
 	github.com/jackc/pgpassfile v1.0.0 // indirect

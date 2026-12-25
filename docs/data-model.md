@@ -174,10 +174,13 @@ values fail instead of being clipped or changed to zero.
   combining duplicate weight entries as described above.
 - HTTP 204 for the sleep or HRV endpoint means all measurement columns in that
   table are `NULL` for the health-summary date.
-- A sleep response with explicit `calendarDate: null` is accepted only when
-  `sleepNeed.calendarDate` matches the requested date, `napTimeSeconds` is present,
-  and every modeled nightly measurement is absent. That metadata supplies the
-  date; naps retain their source value, including zero, and nightly fields remain `NULL`.
+- With explicit `calendarDate: null`, the importer takes the date from
+  `sleepNeed.calendarDate` only if it matches the request and all modeled nightly
+  measurements are absent. A numeric `napTimeSeconds` is preserved, including zero.
+  An explicit `napTimeSeconds: null` additionally requires `sleepAlignment.calendarDate`
+  to match the same day and `nextSleepNeed.calendarDate` to identify the following
+  day. This writes an empty sleep row with all measurements set to SQL `NULL`.
+  A missing nap field does not qualify.
 - Otherwise, an empty or `null` HTTP 200 body, invalid JSON, missing or mismatched
   `calendarDate`, a missing or duplicate health summary, a missing `hrvSummary`,
   or an invalid measurement aborts that day. Negative measurements are rejected;
