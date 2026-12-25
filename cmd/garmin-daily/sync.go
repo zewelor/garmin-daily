@@ -75,10 +75,10 @@ func syncActivitiesRange(ctx context.Context, c *garmin.Client, conn *pgx.Conn, 
 		}
 		rootActivities = append(rootActivities, activity)
 	}
-	if err := validateActivities(rootActivities, fromDate, toDate); err != nil {
-		return err
-	}
 	if dryRun {
+		if err := validateActivities(rootActivities, fromDate, toDate); err != nil {
+			return err
+		}
 		for _, a := range rootActivities {
 			if err := printRows(out, activityRows(a)); err != nil {
 				return err
@@ -91,7 +91,7 @@ func syncActivitiesRange(ctx context.Context, c *garmin.Client, conn *pgx.Conn, 
 	}
 	changed, err := saveActivities(ctx, conn, rootActivities, fromDate, toDate)
 	if err != nil {
-		return fmt.Errorf("activity save: %w", err)
+		return err
 	}
 	_, err = fmt.Fprintf(out, "activities=%d changed_rows=%d\n", len(rootActivities), changed)
 	return err

@@ -221,7 +221,7 @@ func saveActivities(ctx context.Context, conn *pgx.Conn, activities []garmin.Act
 		return nil
 	})
 	if err != nil {
-		return 0, databaseError("activity range transaction", err)
+		return 0, fmt.Errorf("activity save: %w", databaseError("activity range transaction", err))
 	}
 	return changed, nil
 }
