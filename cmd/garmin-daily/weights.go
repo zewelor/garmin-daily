@@ -103,13 +103,14 @@ func normalizeWeights(weights []garmin.WeightMeasurement, from, to string) ([]ga
 	return result, nil
 }
 
-func saveWeights(ctx context.Context, conn *pgx.Conn, weights []garmin.WeightMeasurement, from, to string) (int64, error) {
+// saveWeights returns the number of distinct measurements and the number of changed rows.
+func saveWeights(ctx context.Context, conn *pgx.Conn, weights []garmin.WeightMeasurement, from, to string) (int, int64, error) {
 	weights, err := normalizeWeights(weights, from, to)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	if len(weights) == 0 {
-		return 0, nil
+		return 0, 0, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
@@ -129,9 +130,9 @@ func saveWeights(ctx context.Context, conn *pgx.Conn, weights []garmin.WeightMea
 		return nil
 	})
 	if err != nil {
-		return 0, databaseError("weight transaction", err)
+		return 0, 0, fmt.Errorf("weight save: %w", databaseError("weight transaction", err))
 	}
-	return changed, nil
+	return len(weights), changed, nil
 }
 
 func weightRow(w garmin.WeightMeasurement) (row, error) {
@@ -155,11 +156,11 @@ func syncWeightsRange(ctx context.Context, c *garmin.Client, conn *pgx.Conn, fro
 	if err != nil {
 		return fmt.Errorf("weight fetch: %w", err)
 	}
-	weights, err = normalizeWeights(weights, fromDate, toDate)
-	if err != nil {
-		return err
-	}
 	if dryRun {
+		weights, err := normalizeWeights(weights, fromDate, toDate)
+		if err != nil {
+			return err
+		}
 		for _, w := range weights {
 			r, err := weightRow(w)
 			if err != nil {
@@ -171,10 +172,10 @@ func syncWeightsRange(ctx context.Context, c *garmin.Client, conn *pgx.Conn, fro
 		}
 		return nil
 	}
-	changed, err := saveWeights(ctx, conn, weights, fromDate, toDate)
+	count, changed, err := saveWeights(ctx, conn, weights, fromDate, toDate)
 	if err != nil {
-		return fmt.Errorf("weight save: %w", err)
+		return err
 	}
-	_, err = fmt.Fprintf(out, "weights=%d changed_rows=%d\n", len(weights), changed)
+	_, err = fmt.Fprintf(out, "weights=%d changed_rows=%d\n", count, changed)
 	return err
 }
