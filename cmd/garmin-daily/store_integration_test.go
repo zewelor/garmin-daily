@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -256,4 +257,19 @@ func TestIntegrationLostConnectionRollsBackDay(t *testing.T) {
 		t.Fatalf("resume after lost connection: changed=%d err=%v", n, err)
 	}
 	t.Log("connection terminated during third-table write: no partial day; reconnect and resume passed")
+}
+
+func TestIntegrationSleepDateRange(t *testing.T) {
+	conn := testDatabase(t)
+	from := time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)
+	err := syncRange(t.Context(), sleepRangeClient(t), conn, from, from.AddDate(0, 0, 1), false, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "2026-12-24: sleep:") {
+		t.Fatal("missing failed date")
+	}
+	for _, table := range []string{"daily_health", "daily_sleep", "daily_hrv"} {
+		var ok bool
+		if err := conn.QueryRow(t.Context(), "SELECT count(*)=1 AND min(day)=DATE '2026-12-25' FROM "+table).Scan(&ok); err != nil || !ok {
+			t.Errorf("%s should contain only the valid day, err=%v", table, err)
+		}
+	}
 }

@@ -195,11 +195,17 @@ func parseSleep(day string, result sleepResponse) (*Sleep, error) {
 		return nil, fmt.Errorf("invalid Garmin JSON response")
 	}
 	root := bytes.TrimSpace(result.CalendarDate)
-	if !bytes.Equal(root, []byte("null")) {
-		var date string
-		if json.Unmarshal(root, &date) != nil || !calendarDate(date) || date != day {
-			return nil, ErrSleepDate
-		}
+	var date, state string
+	switch {
+	case len(root) == 0:
+		state = "missing"
+	case bytes.Equal(root, []byte("null")):
+		state = "null"
+	case json.Unmarshal(root, &date) != nil || !calendarDate(date):
+		state = "invalid"
+	case date != day:
+		state = "mismatch"
+	default:
 		result.Day = date
 		return &result.Sleep, nil
 	}
@@ -208,14 +214,20 @@ func parseSleep(day string, result sleepResponse) (*Sleep, error) {
 		result.Deep != nil || result.Light != nil || result.REM != nil || result.Awake != nil ||
 		result.Unmeasurable != nil || result.HeartRate != nil || result.Stress != nil ||
 		result.Respiration != nil || result.SpO2 != nil || result.Scores.Overall.Value != nil
-	if result.SleepNeed.CalendarDate != day || nightlyMeasurementPresent {
-		return nil, ErrSleepDate
+	if state == "null" && result.SleepNeed.CalendarDate == day && !nightlyMeasurementPresent {
+		if result.Nap != nil || (bytes.Equal(result.NapTime, []byte("null")) && emptySleepDatesMatch(day, result.Alignment, result.NextNeed)) {
+			result.Day = result.SleepNeed.CalendarDate
+			return &result.Sleep, nil
+		}
 	}
-	if result.Nap == nil && (!bytes.Equal(result.NapTime, []byte("null")) || !emptySleepDatesMatch(day, result.Alignment, result.NextNeed)) {
-		return nil, ErrSleepDate
+
+	metadata := "match"
+	if result.SleepNeed.CalendarDate == "" {
+		metadata = "missing"
+	} else if result.SleepNeed.CalendarDate != day {
+		metadata = "mismatch"
 	}
-	result.Day = result.SleepNeed.CalendarDate
-	return &result.Sleep, nil
+	return nil, fmt.Errorf("%w (root=%s metadata=%s nap=%t nightly=%t)", ErrSleepDate, state, metadata, result.Nap != nil, nightlyMeasurementPresent)
 }
 
 func emptySleepDatesMatch(day string, alignment, nextNeed json.RawMessage) bool {

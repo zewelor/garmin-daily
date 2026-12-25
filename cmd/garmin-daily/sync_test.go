@@ -123,3 +123,49 @@ func TestRejectInvalidResponse(t *testing.T) {
 		})
 	}
 }
+
+func sleepRangeClient(t *testing.T) *garmin.Client {
+	t.Helper()
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/usersummary-service/v2/dailysummaries":
+			fmt.Fprintf(w, `{"data":[{"calendarDate":%q}]}`, r.URL.Query().Get("startDate"))
+		case "/sleep-service/sleep/dailySleep":
+			switch r.URL.Query().Get("date") {
+			case "2026-12-24":
+				fmt.Fprint(w, `{"calendarDate":"private","napTimeSeconds":123}`)
+			case "2026-12-25":
+				fmt.Fprint(w, `{"calendarDate":"2026-12-25"}`)
+			case "2026-12-26":
+				w.WriteHeader(http.StatusForbidden)
+			default:
+				t.Error("unexpected sleep date")
+			}
+		case "/hrv-service/hrv/2026-12-25":
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			t.Error("unexpected request")
+		}
+	}))
+	t.Cleanup(s.Close)
+	return garmin.NewClient(s.URL, s.Client())
+}
+
+func TestSleepDateRangePreview(t *testing.T) {
+	from := time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)
+	var out strings.Builder
+	err := syncRange(t.Context(), sleepRangeClient(t), nil, from, from.AddDate(0, 0, 3), true, &out)
+	const want = "2026-12-24: sleep: missing or mismatched calendarDate (root=invalid metadata=missing nap=true nightly=false)\n2026-12-26: sleep: Garmin HTTP 403"
+	if err == nil || err.Error() != want {
+		t.Errorf("expected safe date diagnostic and subsequent fatal error, got %v", err)
+	}
+	rows := decodePreview(t, out.String())
+	if len(rows) != 3 {
+		t.Fatalf("got %d rows, want only the three rows for the valid day", len(rows))
+	}
+	for _, row := range rows {
+		if string(row.Values["day"]) != `"2026-12-25"` {
+			t.Error("preview included wrong date")
+		}
+	}
+}

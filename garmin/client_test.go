@@ -186,24 +186,25 @@ func TestDailySleepNoNightVariant(t *testing.T) {
 	withDuration := strings.Replace(base, `"sleepTimeSeconds":null`, `"sleepTimeSeconds":1`, 1)
 	withScore := strings.Replace(base, `"value":null`, `"value":75`, 1)
 	for _, tc := range []struct {
-		name string
-		body string
+		name   string
+		body   string
+		detail string
 	}{
-		{"missing root date", response(withoutRootDate, metadata)},
-		{"mismatched non-null root date", response(wrongRootDate, metadata)},
-		{"missing metadata date", response(base, `{}`)},
-		{"mismatched metadata date", response(base, `{"calendarDate":"2026-08-07"}`)},
-		{"missing nap marker", response(withoutNap, metadata)},
-		{"nightly measurement with null root date", response(withDuration, metadata)},
-		{"nightly score with null root date", response(withScore, metadata)},
+		{"missing root date", response(withoutRootDate, metadata), "root=missing metadata=match nap=true nightly=false"},
+		{"mismatched non-null root date", response(wrongRootDate, metadata), "root=mismatch metadata=match nap=true nightly=false"},
+		{"missing metadata date", response(base, `{}`), "root=null metadata=missing nap=true nightly=false"},
+		{"mismatched metadata date", response(base, `{"calendarDate":"2026-08-07"}`), "root=null metadata=mismatch nap=true nightly=false"},
+		{"missing nap marker", response(withoutNap, metadata), "root=null metadata=match nap=false nightly=false"},
+		{"nightly measurement with null root date", response(withDuration, metadata), "root=null metadata=match nap=true nightly=true"},
+		{"nightly score with null root date", response(withScore, metadata), "root=null metadata=match nap=true nightly=true"},
 	} {
 		t.Run("rejects "+tc.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				fmt.Fprint(w, tc.body)
 			}))
 			defer server.Close()
-			if _, err := NewClient(server.URL, server.Client()).DailySleep(context.Background(), day); err == nil {
-				t.Fatal("accepted invalid sleep date variant")
+			if _, err := NewClient(server.URL, server.Client()).DailySleep(context.Background(), day); err == nil || err.Error() != "missing or mismatched calendarDate ("+tc.detail+")" {
+				t.Errorf("unexpected sleep date diagnostic: %v", err)
 			}
 		})
 	}

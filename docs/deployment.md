@@ -130,7 +130,17 @@ Allow only one writer against the same tables at a time. For Kubernetes, use:
 | `activeDeadlineSeconds` | An explicit deadline suited to the date range. |
 
 Run manual Jobs sequentially as well; CronJob concurrency policy does not prevent
-them from overlapping. Monitor exit codes and logs. A failure stops the range.
+them from overlapping. Monitor exit codes and logs. If Garmin returns a decoded
+sleep response with an unusable date, `sync` leaves that whole day untouched
+and continues with later daily dates. It reports each rejected date and exits
+nonzero before activities and weights. Other failures stop the range immediately.
+To diagnose a rejection, check the error on stderr. The `root` field classifies
+the date as missing, null, invalid or mismatched. The `metadata` field indicates
+whether the sleep metadata date matches (absent, null or empty counts as missing).
+The `nap` and `nightly` flags indicate only whether the nap field and any modeled
+nightly field respectively have non-null values. Avoid collecting dry-run stdout
+for diagnosis because it contains health data.
+
 Earlier committed daily dates remain; activity changes are committed as one
 range and roll back together on a write failure. Rerun the range to resume.
 

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"time"
@@ -40,11 +41,16 @@ func fetchDay(ctx context.Context, c *garmin.Client, day string) (dayData, error
 }
 
 func syncRange(ctx context.Context, c *garmin.Client, conn *pgx.Conn, from, to time.Time, dryRun bool, out io.Writer) error {
+	var failures []error
 	for day := from; !day.After(to); day = day.AddDate(0, 0, 1) {
 		date := day.Format(time.DateOnly)
 		d, err := fetchDay(ctx, c, date)
 		if err != nil {
-			return fmt.Errorf("%s: %w", date, err)
+			failures = append(failures, fmt.Errorf("%s: %w", date, err))
+			if errors.Is(err, garmin.ErrSleepDate) {
+				continue
+			}
+			break
 		}
 		if dryRun {
 			err = printRows(out, dayRows(d))
@@ -56,10 +62,11 @@ func syncRange(ctx context.Context, c *garmin.Client, conn *pgx.Conn, from, to t
 			}
 		}
 		if err != nil {
-			return fmt.Errorf("%s: %w", date, err)
+			failures = append(failures, fmt.Errorf("%s: %w", date, err))
+			break
 		}
 	}
-	return nil
+	return errors.Join(failures...)
 }
 
 func syncActivitiesRange(ctx context.Context, c *garmin.Client, conn *pgx.Conn, from, to time.Time, dryRun bool, out io.Writer) error {
