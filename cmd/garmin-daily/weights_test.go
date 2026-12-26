@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"strings"
@@ -11,6 +12,37 @@ import (
 
 	"github.com/zewelor/garmin-daily/garmin"
 )
+
+func TestNormalizeWeightsTimestamp(t *testing.T) {
+	const day = "2026-11-09"
+	grams := json.Number("80000")
+	at := func(ms int64) *garmin.EpochMillis {
+		return &garmin.EpochMillis{Time: time.UnixMilli(ms).UTC()}
+	}
+	for _, tc := range []struct {
+		name      string
+		timestamp *garmin.EpochMillis
+		wantErr   bool
+	}{
+		{"missing", nil, true},
+		{"before epoch", at(-1), true},
+		{"epoch", at(0), false},
+		{"last millisecond of year 9999", at(253402300799999), false},
+		{"year 10000", at(253402300800000), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := garmin.WeightMeasurement{Day: day, Timestamp: tc.timestamp, Weight: &grams}
+			got, err := normalizeWeights([]garmin.WeightMeasurement{w}, day, day)
+			if tc.wantErr {
+				if err == nil || err.Error() != "invalid weight date or timestamp" {
+					t.Fatalf("unexpected error: %v", err)
+				}
+			} else if err != nil || len(got) != 1 || got[0].Timestamp == nil || !got[0].Timestamp.Equal(tc.timestamp.Time) {
+				t.Fatalf("got %v, err=%v", got, err)
+			}
+		})
+	}
+}
 
 func TestWeightPreviewHandlesDuplicateSourceMeasurements(t *testing.T) {
 	for _, tc := range []struct {
@@ -22,6 +54,9 @@ func TestWeightPreviewHandlesDuplicateSourceMeasurements(t *testing.T) {
 		{"matching persisted fields", `[{"calendarDate":"2026-11-09","timestampGMT":1794213973000,"weight":108500,"weightDelta":900},{"calendarDate":"2026-11-09","timestampGMT":1794213973000,"weight":108500.0,"weightDelta":0}]`, `108.5`, false},
 		{"zero then nonzero", `[{"calendarDate":"2026-11-09","timestampGMT":1794213973000,"weight":0},{"calendarDate":"2026-11-09","timestampGMT":1794213973000,"weight":108500}]`, `108.5`, false},
 		{"nonzero then zero", `[{"calendarDate":"2026-11-09","timestampGMT":1794213973000,"weight":108500},{"calendarDate":"2026-11-09","timestampGMT":1794213973000,"weight":0}]`, `108.5`, false},
+		{"zero weight at precision limit", `[{"calendarDate":"2026-11-09","timestampGMT":1794213973000,"weight":0e-32764},{"calendarDate":"2026-11-09","timestampGMT":1794213973000,"weight":80000}]`, `80`, false},
+		{"first zero weight exceeds precision limit", `[{"calendarDate":"2026-11-09","timestampGMT":1794213973000,"weight":0e-32765},{"calendarDate":"2026-11-09","timestampGMT":1794213973000,"weight":80000}]`, "", true},
+		{"last zero weight exceeds precision limit", `[{"calendarDate":"2026-11-09","timestampGMT":1794213973000,"weight":80000},{"calendarDate":"2026-11-09","timestampGMT":1794213973000,"weight":0e-32765}]`, "", true},
 		{"single zero", `[{"calendarDate":"2026-11-09","timestampGMT":1794213973000,"weight":0}]`, `0.000`, false},
 		{"two zeros", `[{"calendarDate":"2026-11-09","timestampGMT":1794213973000,"weight":0},{"calendarDate":"2026-11-09","timestampGMT":1794213973000,"weight":0}]`, `0.000`, false},
 		{"different weights", `[{"calendarDate":"2026-11-09","timestampGMT":1794213973000,"weight":108500},{"calendarDate":"2026-11-09","timestampGMT":1794213973000,"weight":109500}]`, "", true},
@@ -48,7 +83,7 @@ func TestWeightPreviewHandlesDuplicateSourceMeasurements(t *testing.T) {
 			err := syncWeightsRange(context.Background(), client, nil, from, to, true, &out)
 			if tc.wantErr {
 				if err == nil || out.Len() != 0 {
-					t.Fatalf("conflict: output=%s err=%v", out.String(), err)
+					t.Fatalf("expected error with no output: out=%s err=%v", out.String(), err)
 				}
 				return
 			}
@@ -70,6 +105,9 @@ func TestWeightDeltaPreview(t *testing.T) {
 	}{
 		{"observed duplicate", `[{"calendarDate":"2026-11-09","timestampGMT":1794213973000,"weight":108500,"weightDelta":900.0000000000057},{"calendarDate":"2026-11-09","timestampGMT":1794213973000,"weight":108500,"weightDelta":0}]`, `900.0000000000057`, false},
 		{"negative value after zero", `[{"calendarDate":"2026-11-09","timestampGMT":1794213973000,"weight":0,"weightDelta":0},{"calendarDate":"2026-11-09","timestampGMT":1794213973000,"weight":108500,"weightDelta":-1200.125}]`, `-1200.125`, false},
+		{"zero delta at precision limit", `[{"calendarDate":"2026-11-09","timestampGMT":1794213973000,"weight":108500,"weightDelta":0e-32767},{"calendarDate":"2026-11-09","timestampGMT":1794213973000,"weight":108500,"weightDelta":200}]`, `200`, false},
+		{"first zero delta exceeds precision limit", `[{"calendarDate":"2026-11-09","timestampGMT":1794213973000,"weight":108500,"weightDelta":0e-32768},{"calendarDate":"2026-11-09","timestampGMT":1794213973000,"weight":108500,"weightDelta":200}]`, "", true},
+		{"last zero delta exceeds precision limit", `[{"calendarDate":"2026-11-09","timestampGMT":1794213973000,"weight":108500,"weightDelta":200},{"calendarDate":"2026-11-09","timestampGMT":1794213973000,"weight":108500,"weightDelta":0e-32768}]`, "", true},
 		{"independent fields", `[{"calendarDate":"2026-11-09","timestampGMT":1794213973000,"weight":108500,"weightDelta":0},{"calendarDate":"2026-11-09","timestampGMT":1794213973000,"weight":0,"weightDelta":-1200}]`, `-1200`, false},
 		{"null and value", `[{"calendarDate":"2026-11-09","timestampGMT":1794213973000,"weight":108500,"weightDelta":null},{"calendarDate":"2026-11-09","timestampGMT":1794213973000,"weight":108500,"weightDelta":-12}]`, `-12`, false},
 		{"value and null", `[{"calendarDate":"2026-11-09","timestampGMT":1794213973000,"weight":108500,"weightDelta":-12},{"calendarDate":"2026-11-09","timestampGMT":1794213973000,"weight":108500,"weightDelta":null}]`, `-12`, false},

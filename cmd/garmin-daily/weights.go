@@ -72,8 +72,11 @@ func normalizeWeights(weights []garmin.WeightMeasurement, from, to string) ([]ga
 	seen := make(map[int64]int)
 	var result []garmin.WeightMeasurement
 	for _, w := range weights {
-		if !validDay(w.Day) || w.Day < from || w.Day > to || w.Timestamp == nil ||
-			w.Timestamp.UnixMilli() < 0 || w.Timestamp.UnixMilli() > 253402300799999 {
+		if !validDay(w.Day) || w.Day < from || w.Day > to || w.Timestamp == nil {
+			return nil, fmt.Errorf("invalid weight date or timestamp")
+		}
+		ms := w.Timestamp.UnixMilli()
+		if ms < 0 || ms > 253402300799999 {
 			return nil, fmt.Errorf("invalid weight date or timestamp")
 		}
 		if _, err := weightKilograms(w); err != nil {
@@ -82,7 +85,7 @@ func normalizeWeights(weights []garmin.WeightMeasurement, from, to string) ([]ga
 		if _, err := weightDeltaNumber(w.WeightDelta); err != nil {
 			return nil, err
 		}
-		if i, exists := seen[w.Timestamp.UnixMilli()]; exists {
+		if i, exists := seen[ms]; exists {
 			if result[i].Day != w.Day {
 				return nil, fmt.Errorf("conflicting weight measurements for timestamp")
 			}
@@ -97,7 +100,7 @@ func normalizeWeights(weights []garmin.WeightMeasurement, from, to string) ([]ga
 			}
 			continue
 		}
-		seen[w.Timestamp.UnixMilli()] = len(result)
+		seen[ms] = len(result)
 		result = append(result, w)
 	}
 	return result, nil
