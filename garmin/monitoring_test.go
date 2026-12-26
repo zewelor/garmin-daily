@@ -99,62 +99,23 @@ func TestActivitiesFollowServerLimitedPages(t *testing.T) {
 	}
 }
 
-func TestMonitoringRejectsBadResponses(t *testing.T) {
+func TestWeightMeasurementsRejectBadResponses(t *testing.T) {
 	for _, tc := range []struct {
 		name, body string
-		fetch      func(*Client) error
 	}{
-		{"null weights", `null`, func(c *Client) error {
-			_, e := c.WeightMeasurements(context.Background(), "2026-11-02", "2026-11-02")
-			return e
-		}},
-		{"weight outside range", `[{"calendarDate":"2026-11-01","timestampGMT":1793613600000,"weight":82000}]`, func(c *Client) error {
-			_, e := c.WeightMeasurements(context.Background(), "2026-11-02", "2026-11-02")
-			return e
-		}},
-		{"missing weight", `[{"calendarDate":"2026-11-02","timestampGMT":1793613600000}]`, func(c *Client) error {
-			_, e := c.WeightMeasurements(context.Background(), "2026-11-02", "2026-11-02")
-			return e
-		}},
-		{"negative weight", `[{"calendarDate":"2026-11-02","timestampGMT":1793613600000,"weight":-1}]`, func(c *Client) error {
-			_, e := c.WeightMeasurements(context.Background(), "2026-11-02", "2026-11-02")
-			return e
-		}},
-		{"missing activity id", `[{"startTimeLocal":"2026-11-02 12:00:00"}]`, func(c *Client) error {
-			_, e := c.Activities(context.Background(), "2026-11-02", "2026-11-02")
-			return e
-		}},
-		{"negative time in zone", `[{"activityId":1,"startTimeLocal":"2026-11-02 12:00:00","startTimeGMT":"2026-11-02 12:00:00","activityType":{"typeKey":"running"},"hrTimeInZone_1":-1}]`, func(c *Client) error {
-			_, e := c.Activities(context.Background(), "2026-11-02", "2026-11-02")
-			return e
-		}},
+		{"null weights", `null`},
+		{"weight outside range", `[{"calendarDate":"2026-11-01","timestampGMT":1793613600000,"weight":82000}]`},
+		{"missing weight", `[{"calendarDate":"2026-11-02","timestampGMT":1793613600000}]`},
+		{"negative weight", `[{"calendarDate":"2026-11-02","timestampGMT":1793613600000,"weight":-1}]`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, tc.body) }))
 			defer s.Close()
-			if err := tc.fetch(NewClient(s.URL, s.Client())); err == nil || strings.Contains(err.Error(), tc.body) {
+			_, err := NewClient(s.URL, s.Client()).WeightMeasurements(context.Background(), "2026-11-02", "2026-11-02")
+			if err == nil || strings.Contains(err.Error(), tc.body) {
 				t.Fatalf("bad response was accepted or exposed: %v", err)
 			}
 		})
-	}
-}
-
-func TestActivityPaginationRejectsRepeatedPage(t *testing.T) {
-	calls := 0
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		calls++
-		fmt.Fprint(w, "[")
-		for i := 1; i <= 100; i++ {
-			if i > 1 {
-				fmt.Fprint(w, ",")
-			}
-			fmt.Fprintf(w, `{"activityId":%d,"startTimeLocal":"2026-11-02 12:00:00","startTimeGMT":"2026-11-02 12:00:00","activityType":{"typeKey":"running"}}`, i)
-		}
-		fmt.Fprint(w, "]")
-	}))
-	defer s.Close()
-	if _, err := NewClient(s.URL, s.Client()).Activities(context.Background(), "2026-11-02", "2026-11-02"); err == nil || calls != 2 {
-		t.Fatalf("repeated page: calls=%d err=%v", calls, err)
 	}
 }
 
@@ -169,6 +130,9 @@ func TestMonitoringEmptyAndInvalidRange(t *testing.T) {
 	}
 	if _, err := c.Activities(ctx, "2026-02-30", "2026-03-01"); err == nil {
 		t.Fatal("invalid activity date accepted")
+	}
+	if _, err := c.Activities(ctx, "2026-11-03", "2026-11-02"); err == nil {
+		t.Fatal("reversed activity range accepted")
 	}
 	if calls != 0 {
 		t.Fatal("invalid dates made HTTP requests")

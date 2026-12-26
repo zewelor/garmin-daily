@@ -72,58 +72,79 @@ func TestActivitiesPaginateAndPreserveMonitoringWireModel(t *testing.T) {
 }
 
 func TestActivitiesRejectInvalidPages(t *testing.T) {
-	valid := activityJSON(1, "2026-10-26 00:15:00", "2026-10-25 23:15:00", "")
+	const local, gmt = "2026-10-26 00:15:00", "2026-10-25 23:15:00"
+	page := func(extra string) string {
+		return "[" + activityJSON(1, local, gmt, extra) + "]"
+	}
+	row := activityJSON(1, local, gmt, "")
+	valid := "[" + row + "]"
+	full := activityPage(100, local, gmt)
 	for _, tc := range []struct {
-		name   string
-		first  string
-		second string
-		status int
+		name  string
+		pages []string
 	}{
-		{"duplicate across pages", activityPage(100, "2026-10-26 00:15:00", "2026-10-25 23:15:00"), "[" + valid + "]", 200},
-		{"missing ID", `[{"startTimeLocal":"2026-10-26 00:15:00","startTimeGMT":"2026-10-25 23:15:00","activityType":{"typeKey":"cycling"}}]`, "", 200},
-		{"invalid ID", strings.Replace(valid, `"activityId":1`, `"activityId":1.5`, 1), "", 200},
-		{"missing timestamp", `[{"activityId":1,"startTimeLocal":"2026-10-26 00:15:00","activityType":{"typeKey":"cycling"}}]`, "", 200},
-		{"missing sport", `[{"activityId":1,"startTimeLocal":"2026-10-26 00:15:00","startTimeGMT":"2026-10-25 23:15:00"}]`, "", 200},
-		{"local date outside range", "[" + activityJSON(1, "2026-10-27 00:15:00", "2026-10-26 23:15:00", "") + "]", "", 200},
-		{"negative average speed", "[" + activityJSON(1, "2026-10-26 00:15:00", "2026-10-25 23:15:00", `,"averageSpeed":-1`) + "]", "", 200},
-		{"invalid Body Battery change", "[" + activityJSON(1, "2026-10-26 00:15:00", "2026-10-25 23:15:00", `,"differenceBodyBattery":101`) + "]", "", 200},
-		{"null response", "null", "", 200},
-		{"object response", `{"activities":[]}`, "", 200},
-		{"second page error", activityPage(100, "2026-10-26 00:15:00", "2026-10-25 23:15:00"), "secret upstream response", 503},
+		{"duplicate within page", []string{"[" + row + "," + row + "]"}},
+		{"duplicate across pages", []string{full, valid}},
+		{"child reuses a root ID", []string{full, page(`,"parentId":2`)}},
+		{"repeated page", []string{full, full}},
+		{"missing ID", []string{strings.Replace(valid, `"activityId":1,`, "", 1)}},
+		{"fractional ID", []string{strings.Replace(valid, `"activityId":1`, `"activityId":1.5`, 1)}},
+		{"missing timestamp", []string{`[{"activityId":1,"startTimeLocal":"2026-10-26 00:15:00","activityType":{"typeKey":"cycling"}}]`}},
+		{"missing sport", []string{`[{"activityId":1,"startTimeLocal":"2026-10-26 00:15:00","startTimeGMT":"2026-10-25 23:15:00"}]`}},
+		{"local date outside range", []string{"[" + activityJSON(1, "2026-10-27 00:15:00", "2026-10-26 23:15:00", "") + "]"}},
+		{"negative parent ID", []string{page(`,"parentId":-1`)}},
+		{"negative average speed", []string{page(`,"averageSpeed":-1`)}},
+		{"negative time in zone", []string{page(`,"hrTimeInZone_1":-1`)}},
+		{"invalid Body Battery change", []string{page(`,"differenceBodyBattery":101`)}},
+		{"negative exercise volume in child", []string{page(`,"parentId":2,"summarizedExerciseSets":[{"volume":-1}]`)}},
+		{"null response", []string{"null"}},
+		{"object response", []string{`{"activities":[]}`}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.URL.Query().Get("start") == "0" {
-					fmt.Fprint(w, tc.first)
+			calls := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				calls++
+				if calls > len(tc.pages) {
+					// End pagination cleanly if the client accepts the bad page.
+					fmt.Fprint(w, `[]`)
 					return
 				}
-				if tc.status != 200 {
-					w.Header().Set("Retry-After", "0")
-					w.WriteHeader(tc.status)
-					fmt.Fprint(w, tc.second)
-					return
-				}
-				fmt.Fprint(w, tc.second)
+				fmt.Fprint(w, tc.pages[calls-1])
 			}))
 			defer server.Close()
 			client := NewClient(server.URL, server.Client())
 			got, err := client.Activities(context.Background(), "2026-10-26", "2026-10-26")
-			if err == nil || got != nil {
-				t.Fatalf("activities=%v err=%v, want nil activities and error", got, err)
+			if err == nil || got != nil || calls != len(tc.pages) {
+				t.Fatalf("activities=%d err=%v calls=%d, want nil activities and error on page %d", len(got), err, calls, len(tc.pages))
 			}
-			if strings.Contains(err.Error(), "secret upstream response") {
+			if strings.Contains(err.Error(), tc.pages[len(tc.pages)-1]) {
 				t.Fatalf("response body leaked: %v", err)
 			}
 		})
 	}
 }
 
-func TestActivitiesValidateRangeBeforeRequest(t *testing.T) {
-	for _, dates := range [][2]string{{"2026-02-30", "2026-03-01"}, {"2026-10-27", "2026-10-26"}} {
-		client := NewClient("http://unused", http.DefaultClient)
-		if _, err := client.Activities(context.Background(), dates[0], dates[1]); err == nil {
-			t.Fatalf("accepted range %v", dates)
+func TestActivitiesRejectSecondPageError(t *testing.T) {
+	const body = "secret upstream response"
+	var starts []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := r.URL.Query().Get("start")
+		starts = append(starts, start)
+		if start == "0" {
+			fmt.Fprint(w, activityPage(100, "2026-10-26 00:15:00", "2026-10-25 23:15:00"))
+			return
 		}
+		w.Header().Set("Retry-After", "0")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		fmt.Fprint(w, body)
+	}))
+	defer server.Close()
+	got, err := NewClient(server.URL, server.Client()).Activities(context.Background(), "2026-10-26", "2026-10-26")
+	if err == nil || got != nil || strings.Join(starts, ",") != "0,100,100,100" {
+		t.Fatalf("activities=%d err=%v offsets=%v, want nil activities and error after retries", len(got), err, starts)
+	}
+	if strings.Contains(err.Error(), body) {
+		t.Fatalf("response body leaked: %v", err)
 	}
 }
 
