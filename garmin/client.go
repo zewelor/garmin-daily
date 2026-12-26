@@ -165,10 +165,21 @@ func (c *Client) DailySummary(ctx context.Context, day string) (Summary, error) 
 // ErrSleepDate identifies a rejected sleep date in an otherwise decoded response.
 var ErrSleepDate = errors.New("missing or mismatched calendarDate")
 
+// Decode each occurrence so a later nap cannot hide a malformed one.
+type optionalNap struct {
+	present bool
+	seconds *int32
+}
+
+func (n *optionalNap) UnmarshalJSON(data []byte) error {
+	n.present = true
+	return json.Unmarshal(data, &n.seconds)
+}
+
 type sleepResponse struct {
 	Sleep
 	CalendarDate json.RawMessage `json:"calendarDate"`
-	NapTime      json.RawMessage `json:"napTimeSeconds"`
+	NapTime      optionalNap     `json:"napTimeSeconds"`
 	Alignment    json.RawMessage `json:"sleepAlignment"`
 	NextNeed     json.RawMessage `json:"nextSleepNeed"`
 	SleepNeed    struct {
@@ -190,14 +201,14 @@ func (c *Client) DailySleep(ctx context.Context, day string) (*Sleep, error) {
 }
 
 func parseSleep(day string, result sleepResponse) (*Sleep, error) {
-	// Distinguish an explicit null nap from a missing field.
-	if len(result.NapTime) != 0 && json.Unmarshal(result.NapTime, &result.Nap) != nil {
-		return nil, fmt.Errorf("invalid Garmin JSON response")
+	if !calendarDate(day) {
+		return nil, ErrSleepDate
 	}
+	result.Nap = result.NapTime.seconds
 	root := bytes.TrimSpace(result.CalendarDate)
 	if !bytes.Equal(root, []byte("null")) {
 		var date string
-		if json.Unmarshal(root, &date) != nil || !calendarDate(date) || date != day {
+		if json.Unmarshal(root, &date) != nil || date != day {
 			return nil, ErrSleepDate
 		}
 		result.Day = date
@@ -221,17 +232,20 @@ func (s Sleep) hasNightlyMeasurements() bool {
 }
 
 func (r sleepResponse) isDatedEmptySleep(day string) bool {
-	if !bytes.Equal(r.NapTime, []byte("null")) {
+	if !r.NapTime.present {
 		return false
 	}
 
-	type metadata struct {
+	d, err := time.Parse(time.DateOnly, day)
+	return err == nil && hasCalendarDate(r.Alignment, day) &&
+		hasCalendarDate(r.NextNeed, d.AddDate(0, 0, 1).Format(time.DateOnly))
+}
+
+func hasCalendarDate(data json.RawMessage, day string) bool {
+	var metadata struct {
 		Date string `json:"calendarDate"`
 	}
-	var current, next metadata
-	d, err := time.Parse(time.DateOnly, day)
-	return err == nil && json.Unmarshal(r.Alignment, &current) == nil && current.Date == day &&
-		json.Unmarshal(r.NextNeed, &next) == nil && next.Date == d.AddDate(0, 0, 1).Format(time.DateOnly)
+	return json.Unmarshal(data, &metadata) == nil && metadata.Date == day
 }
 
 // DailyHRV returns nil for HTTP 204 (no measurements).
