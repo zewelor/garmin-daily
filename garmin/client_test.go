@@ -138,3 +138,36 @@ func TestTimeoutAndLongRetryAfter(t *testing.T) {
 		}
 	})
 }
+
+func TestAuthenticateFailurePreservesPreviousToken(t *testing.T) {
+	calls := 0
+	var gotAuth string
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == tokenPath {
+			calls++
+			if calls == 1 {
+				fmt.Fprint(w, "good-token")
+				return
+			}
+			fmt.Fprint(w, "bad token with spaces")
+			return
+		}
+		gotAuth = r.Header.Get("Authorization")
+		fmt.Fprint(w, `{"data":[{"calendarDate":"2026-03-29"}]}`)
+	}))
+	defer s.Close()
+
+	c := NewClient(s.URL, s.Client())
+	if err := c.Authenticate(context.Background(), "key"); err != nil {
+		t.Fatalf("initial Authenticate() error = %v", err)
+	}
+	if err := c.Authenticate(context.Background(), "key"); err == nil {
+		t.Fatal("expected second Authenticate() with malformed token to fail")
+	}
+	if _, err := c.DailySummary(context.Background(), "2026-03-29"); err != nil {
+		t.Fatalf("DailySummary() after failed re-auth error = %v", err)
+	}
+	if gotAuth != "Bearer good-token" {
+		t.Fatalf("Authorization = %q, want %q", gotAuth, "Bearer good-token")
+	}
+}

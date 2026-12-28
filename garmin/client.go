@@ -120,10 +120,11 @@ func (c *Client) Authenticate(ctx context.Context, key string) error {
 	if err != nil {
 		return err
 	}
-	c.token = strings.TrimSpace(string(body))
-	if status != 200 || c.token == "" || strings.ContainsAny(c.token, "\r\n\t ") {
+	token := strings.TrimSpace(string(body))
+	if status != 200 || token == "" || strings.ContainsAny(token, "\r\n\t ") {
 		return fmt.Errorf("invalid Garmin token response")
 	}
+	c.token = token
 	return nil
 }
 
