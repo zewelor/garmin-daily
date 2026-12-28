@@ -109,7 +109,11 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 		if err != nil {
 			return databaseError("connect", err)
 		}
-		defer conn.Close(context.Background())
+		defer func() {
+			closeCtx, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+			_ = conn.Close(closeCtx)
+		}()
 		if command == "migrate" {
 			return migrate(ctx, conn)
 		}
