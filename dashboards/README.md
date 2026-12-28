@@ -3,7 +3,7 @@
 [Back to GarminDaily](../README.md) · [Dashboard JSON](garmin-daily.json)
 
 A quick health and recovery overview, with details in expandable rows on the
-same dashboard. Tested with **Grafana 13.3.0** and GarminDaily's current schema.
+same dashboard. The dashboard uses Grafana’s v2 dashboard format.
 All panels and datasources are built into Grafana; no additional panel plugin,
 database view or dashboard-specific migration is needed.
 
@@ -52,8 +52,8 @@ Hover their information icons for help in the dashboard.
 | PostgreSQL | `DS_POSTGRESQL` | `GarminDaily` (UID `garmin-daily`) | Supplies all SQL queries. |
 | Step goal | `STEP_GOAL` | `8000` | Goal line and bar colors on steps; gauge scale and colors in Daily summary. |
 | Reference days | `BASELINE_DAYS` | `28` | Previous calendar dates used for personal resting HR, sleep HR and sleep respiration ranges. |
-| Timezone | `timezone` | `browser` | Calendar boundaries, completed-day filtering, sleep timestamps and date links. |
-| Date range | `time.from` / `time.to` | `now-4w/w` / `now-1w/w` | Four complete Monday–Sunday weeks for historical charts and tables. |
+| Timezone | `spec.timeSettings.timezone` | `browser` | Calendar boundaries, completed-day filtering, sleep timestamps and date links. |
+| Date range | `spec.timeSettings.from` / `spec.timeSettings.to` | `now-4w/w` / `now-1w/w` | Four complete Monday–Sunday weeks for historical charts and tables. |
 
 Both numeric variables require a positive whole number. Invalid values fail the
 affected queries explicitly. The screenshots show a 10,000-step goal.
@@ -110,12 +110,12 @@ Provision the PostgreSQL datasource separately, with credentials supplied by you
 normal secret-management mechanism.
 
 The dashboard keeps the PostgreSQL selector editable. If your datasource has a different UID and name,
-check the selection after import. For file provisioning, you can change the defaults under `templating.list`:
+check the selection after import. For file provisioning, you can change the defaults in each variable’s `spec` under `spec.variables`:
 
 - `DS_POSTGRESQL`: set `current.value` to your datasource UID and `current.text` to its name.
-- `STEP_GOAL` / `BASELINE_DAYS`: keep `query`, `current.text`, `current.value` and
-  the selected `options` entry consistent, using strings for their values.
-- `timezone`, `time.from` and `time.to`: set Grafana's normal dashboard properties.
+- `STEP_GOAL` / `BASELINE_DAYS`: keep `query`, `current.text` and `current.value` consistent as strings.
+
+Set `timezone`, `from` and `to` under `spec.timeSettings`.
 
 The source JSON contains no installation hostname, credential or personal timezone. Keep those settings in your deployment layer.
 Provisioned dashboards should be changed in their source; UI changes may be
@@ -123,8 +123,12 @@ disabled or overwritten by provisioning.
 
 ## Compatibility and credits
 
-The JSON uses the classic Grafana dashboard format (`schemaVersion: 41`). Older
-Grafana versions have not been verified. No compatibility with the InfluxDB
+File provisioning and the training layout were tested on Grafana 13.4.0 with synthetic data.
+For automatic table height, enable `grafana.dashboardsAutoHeightPanels` in Grafana’s
+`[feature_toggles]` section. The two tables below the weekly charts in **Recorded training**
+grow with their contents up to 520 px, then scroll. This feature is in public preview.
+
+Older versions have not been verified with this `dashboard.grafana.app/v2` definition. No compatibility with the InfluxDB
 dashboards from other Garmin collectors is implied.
 
 Presentation was inspired by
