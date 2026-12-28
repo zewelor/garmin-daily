@@ -150,6 +150,8 @@ func (c *Client) Activities(ctx context.Context, from, to string) ([]Activity, e
 			}
 			seen[a.ID] = struct{}{}
 		}
+		// Stop only on an empty page because Garmin's monitoring endpoint may
+		// return short non-final pages before the end of the range.
 		if len(page) == 0 {
 			return result, nil
 		}
