@@ -93,7 +93,7 @@ jobs:
           install_args: golangci-lint
 
       - name: Lint Dockerfile
-        uses: immanuwell/dockerfile-roast@c4908ef53406e9e5e72710dba5627d5e2cb283de # 1.11.0
+        uses: immanuwell/dockerfile-roast@daba90b6bec643fa7eaeb33553ccf9c130cef1e9 # 1.12.0
         with:
           no-roast: true
           # The collector is a CLI job and does not listen on a port.
